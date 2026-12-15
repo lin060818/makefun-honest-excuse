@@ -1,9 +1,7 @@
-# Twenty Minutes in Bed
+# Minimum Spanning Tree Blitz — Fastest Solver
 
-[![make.fun](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268)
-[![rank](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268/lin060818/makefun-honest-excuse/rank.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268/leaderboard)
-[![reward](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268/lin060818/makefun-honest-excuse/reward.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268)
+[![make.fun](https://make.fun/badge/u-hamsyh-minimum-spanning-tree-blitz-fastest-solver-0ebf78fa.svg)](https://make.fun/bounty/u-hamsyh-minimum-spanning-tree-blitz-fastest-solver-0ebf78fa) [![rank](https://make.fun/badge/u-hamsyh-minimum-spanning-tree-blitz-fastest-solver-0ebf78fa/lin060818/makefun-honest-excuse/rank.svg)](https://make.fun/bounty/u-hamsyh-minimum-spanning-tree-blitz-fastest-solver-0ebf78fa/leaderboard) [![reward](https://make.fun/badge/u-hamsyh-minimum-spanning-tree-blitz-fastest-solver-0ebf78fa/lin060818/makefun-honest-excuse/reward.svg)](https://make.fun/bounty/u-hamsyh-minimum-spanning-tree-blitz-fastest-solver-0ebf78fa)
 
-Entry for make.fun The Honest Excuse.
+A fast Kruskal MST solver: reads a graph from stdin and prints the total MST weight, or -1 if the graph is disconnected.
 
-Run `python3 main.py`
+Run: `python3 main.py`

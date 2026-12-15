@@ -1,315 +1,264 @@
-"""Early-sniper momentum bot for the Dec 14 pump.fun 6H paper sprint.
+"""Momentum rider for the pump.fun 6h paper replay.
 
-Speaks agent-fun/replay/v2 on stdin/stdout: hello, then batches, then
-done, one JSON reply per batch. Single file, no SDK, no network, fully
-deterministic (no clock, no randomness; ties break on mint string).
+Protocol: agent-fun/replay/v2 over stdin/stdout JSON lines.
+The harness sends hello, then batch messages (each with a slot and
+events), then done. We answer every batch with one reply line whose
+orders list may hold buys and sells.
 
-How this differs from a conservative variant: it snipes much younger
-curves (age 12 slots instead of waiting for a long track record), needs
-only 4 distinct buyers and 0.35 SOL net inflow over a short 90-slot
-window, and sizes up to 0.09 SOL per entry because early curves move
-fast or die fast. The exit side matches that aggression: a wide-ish
-stop at 82% of cost, no take-profit until +120%, a trailing stop that
-only arms at +35% and then keeps 72% of the peak, and a short 3500-slot
-time limit so capital recycles into the next fresh curve. One entry per
-mint, long cooldown. Small probe round trips on liquid curves keep the
-20-coin guardrail pace if snipes are scarce. Paper money only.
+Idea: only chase coins that are already moving. A coin earns a buy
+when its curve price has climbed over the last few observations,
+buy-side SOL flow dominates sell-side flow, and several distinct
+wallets are doing the buying. Positions leave on a trailing stop,
+a hard stop, or a slot-based time stop, whichever fires first, so
+capital keeps rotating through fresh names (the guardrail wants
+round trips on at least twenty different coins).
 """
 
 import json
-import os
 import sys
+from collections import deque
+from dataclasses import dataclass, field
 
 LAMPORTS = 1_000_000_000
-
-WINDOW = 90
-MIN_AGE = 12
-MIN_NET_IN = int(0.35 * LAMPORTS)
-MIN_BUYS = 4
-MIN_BUYERS = 4
-MIN_MOMENTUM = 0.05
-MAX_MOMENTUM = 1.10
-MIN_REAL_QUOTE = int(0.8 * LAMPORTS)
-MAX_REAL_QUOTE = int(45.0 * LAMPORTS)
-
-STAKE = int(0.09 * LAMPORTS)
-MIN_BUY = int(0.012 * LAMPORTS)
-PROBE = int(0.012 * LAMPORTS)
-BUY_SLIPPAGE_BPS = 1200
-SELL_SLIPPAGE_BPS = 10_000
-STOP_LOSS = 0.82
-TRAIL_ARM = 1.35
-TRAIL_KEEP = 0.72
-TAKE_PROFIT = 2.2
-MAX_HOLD_SLOTS = 3500
-COOLDOWN_SLOTS = 3000
-MAX_ENTRIES_PER_MINT = 1
-
-PACE_SLOTS = 1400
-TARGET_COINS = 36  # comfortably above the 20-coin guardrail
+MIN_TICKET = 15_000_000          # 0.015 SOL, above the 0.01 round-trip floor
+MAX_TICKET = 110_000_000         # 0.11 SOL ceiling per entry
+RESERVE_SHARE = 0.008            # stay under the 1%-of-real-reserve cap
+MAX_SLOTS_HELD = 1100            # roughly seven minutes of chain time
+TRAIL_GIVEBACK = 0.16            # exit after giving back 16% from the peak
+HARD_STOP = 0.82                 # exit at -18% versus entry mark
+TAKE_PROFIT = 1.85               # bank an 85% move without waiting
+COOLDOWN_SLOTS = 700             # rest a mint after selling it
+PENDING_SLOTS = 25               # assume an order resolves within this
 
 
-class Curve:
-    __slots__ = ("mint", "created_slot", "vt", "vq", "rt", "rq", "complete",
-                 "tape", "entries", "cooldown_until", "peak_value",
-                 "entry_slot", "probe")
+@dataclass
+class Trail:
+    """Rolling picture of one mint, built only from TradeEvents."""
 
-    def __init__(self, mint, slot):
-        self.mint = mint
-        self.created_slot = slot
-        self.vt = 0
-        self.vq = 0
-        self.rt = 0
-        self.rq = 0
-        self.complete = False
-        self.tape = []
-        self.entries = 0
-        self.cooldown_until = -1
-        self.peak_value = 0
-        self.entry_slot = -1
-        self.probe = False
+    marks: deque = field(default_factory=lambda: deque(maxlen=14))
+    buyers: deque = field(default_factory=lambda: deque(maxlen=24))
+    buy_flow: float = 0.0
+    sell_flow: float = 0.0
+    real_quote: int = 0
+    last_slot: int = 0
+    trades_seen: int = 0
 
+    def observe(self, ev, slot):
+        vq = int(ev.get("virtual_quote_reserves") or 0)
+        vt = int(ev.get("virtual_token_reserves") or 0)
+        if vq > 0 and vt > 0:
+            self.marks.append(vq / vt)
+        self.real_quote = int(ev.get("real_quote_reserves") or 0)
+        self.last_slot = slot
+        self.trades_seen += 1
+        # Flow decays every observation so stale pressure fades out.
+        self.buy_flow *= 0.86
+        self.sell_flow *= 0.86
+        amount = int(ev.get("sol_amount") or 0) / LAMPORTS
+        if ev.get("is_buy"):
+            self.buy_flow += amount
+            self.buyers.append(ev.get("user", ""))
+        else:
+            self.sell_flow += amount
+
+    @property
     def price(self):
-        return self.vq / self.vt if self.vt > 0 else 0.0
+        return self.marks[-1] if self.marks else 0.0
+
+    def climb(self):
+        """Fractional price change across the stored window."""
+        if len(self.marks) < 5 or self.marks[0] <= 0:
+            return 0.0
+        return self.marks[-1] / self.marks[0] - 1.0
+
+    def pressure(self):
+        total = self.buy_flow + self.sell_flow
+        if total <= 0:
+            return 0.0
+        return (self.buy_flow - self.sell_flow) / total
+
+    def distinct_buyers(self):
+        return len({b for b in self.buyers if b})
 
 
-class Bot:
-    def __init__(self, hello):
-        self.caps = hello.get("caps", {})
-        fees = hello.get("fees", {})
-        self.tx_fee = int(fees.get("base_fee_lamports", 5000)) + int(
-            fees.get("priority_fee_lamports", 0))
-        self.cash = int(hello.get("capital", {}).get("lamports", 0))
-        self.curves = {}
+class Rider:
+    def __init__(self):
+        self.trails = {}
+        self.entry_mark = {}      # mint -> price when our buy was sent
+        self.entry_slot = {}
+        self.peak = {}
+        self.rest_until = {}      # mint -> slot when cooldown ends
+        self.in_flight = {}       # mint -> slot the pending order was sent
+        self.round_tripped = set()
+        self.cash = 10 * LAMPORTS
         self.positions = {}
-        self.pending = {}
-        self.next_id = 1
-        self.coins_traded = set()
-        self.first_slot = None
-        self.last_new_coin_slot = None
+        self.serial = 0
+        self.batches = 0
 
-    def curve(self, mint, slot):
-        c = self.curves.get(mint)
-        if c is None:
-            c = Curve(mint, slot)
-            self.curves[mint] = c
-        return c
+    # -- bookkeeping -------------------------------------------------
+    def absorb(self, msg):
+        slot = int(msg.get("slot") or 0)
+        account = msg.get("account") or {}
+        self.cash = int(account.get("cash_lamports") or self.cash)
+        self.positions = {
+            p["mint"]: int(p["token_amount"])
+            for p in account.get("positions", [])
+            if int(p.get("token_amount") or 0) > 0
+        }
+        for fill in msg.get("fills", []):
+            mint = fill.get("mint")
+            self.in_flight.pop(mint, None)
+            if fill.get("status") == "filled" and fill.get("side") == "sell":
+                self.round_tripped.add(mint)
+                self.rest_until[mint] = slot + COOLDOWN_SLOTS
+                self.entry_mark.pop(mint, None)
+                self.peak.pop(mint, None)
+        for ev in msg.get("events", []):
+            if ev.get("event") != "TradeEvent":
+                continue
+            mint = ev.get("mint")
+            if not mint:
+                continue
+            trail = self.trails.get(mint)
+            if trail is None:
+                trail = self.trails[mint] = Trail()
+            trail.observe(ev, int(ev.get("slot") or slot))
+        for mark in msg.get("marks", []):
+            mint = mark.get("mint")
+            trail = self.trails.get(mint)
+            if trail is None:
+                continue
+            vq = int(mark.get("virtual_quote_reserves") or 0)
+            vt = int(mark.get("virtual_token_reserves") or 0)
+            if vq > 0 and vt > 0:
+                trail.marks.append(vq / vt)
+            trail.real_quote = int(mark.get("real_quote_reserves") or trail.real_quote)
+        # Forget mints that went quiet long ago and hold nothing of ours.
+        stale = [m for m, t in self.trails.items()
+                 if slot - t.last_slot > 6000 and m not in self.positions]
+        for mint in stale:
+            del self.trails[mint]
 
-    def apply(self, batch):
-        slot = batch["slot"]
-        if self.first_slot is None:
-            self.first_slot = slot
-            self.last_new_coin_slot = slot
-        for fill in batch.get("fills", []):
-            self.pending.pop(fill.get("client_id"), None)
-        account = batch.get("account", {})
-        self.cash = int(account.get("cash_lamports", self.cash))
-        self.positions = {}
-        for p in account.get("positions", []):
-            tokens = int(p.get("token_amount", 0))
-            if tokens > 0:
-                self.positions[p["mint"]] = (tokens, int(p.get("cost_lamports", 0)))
-        for mark in batch.get("marks", []):
-            c = self.curve(mark["mint"], mark.get("slot", slot))
-            c.vt = int(mark["virtual_token_reserves"])
-            c.vq = int(mark["virtual_quote_reserves"])
-            c.rt = int(mark["real_token_reserves"])
-            c.rq = int(mark["real_quote_reserves"])
-        for e in batch.get("events", []):
-            kind = e.get("event")
-            c = self.curve(e["mint"], e.get("slot", slot))
-            if kind == "CreateEvent":
-                c.created_slot = e.get("slot", slot)
-                c.vt = int(e["virtual_token_reserves"])
-                c.vq = int(e["virtual_quote_reserves"])
-                c.rt = int(e["real_token_reserves"])
-                c.rq = 0
-            elif kind == "TradeEvent":
-                c.vt = int(e["virtual_token_reserves"])
-                c.vq = int(e["virtual_quote_reserves"])
-                c.rt = int(e["real_token_reserves"])
-                c.rq = int(e["real_quote_reserves"])
-                quote = int(e.get("quote_amount") or e.get("sol_amount") or 0)
-                c.tape.append((e.get("slot", slot), bool(e.get("is_buy")),
-                               quote, e.get("user", "")))
-                if len(c.tape) > 400:
-                    del c.tape[:200]
-            elif kind == "CompleteEvent":
-                c.complete = True
+    def busy(self, mint, slot):
+        sent = self.in_flight.get(mint)
+        return sent is not None and slot - sent < PENDING_SLOTS
 
-    def max_buy(self, c):
-        bps = int(self.caps.get("max_order_bps_of_real_reserve", 100))
-        return 0 if c.complete else c.rq * bps // 10_000
+    def next_id(self, tag):
+        self.serial += 1
+        return f"{tag}-{self.serial}"
 
-    def free_cash(self):
-        free = self.cash
-        for order in self.pending.values():
-            free -= self.tx_fee
-            if order["side"] == "buy":
-                free -= int(order["quote_lamports"])
-        return free
-
-    def committed(self):
-        mints = set(self.positions)
-        for order in self.pending.values():
-            if order["side"] == "buy":
-                mints.add(order["mint"])
-        return mints
-
-    def signal(self, c, slot):
-        if c.complete or slot - c.created_slot < MIN_AGE:
-            return None
-        if not (MIN_REAL_QUOTE <= c.rq <= MAX_REAL_QUOTE):
-            return None
-        recent = [t for t in c.tape if t[0] > slot - WINDOW]
-        buys = [t for t in recent if t[1]]
-        buyers = {t[3] for t in buys if t[3]}
-        net = sum(q if b else -q for _, b, q, _ in recent)
-        if net < MIN_NET_IN or len(buys) < MIN_BUYS or len(buyers) < MIN_BUYERS:
-            return None
-        newest = [t for t in recent if t[0] > slot - WINDOW // 3]
-        if sum(q if b else -q for _, b, q, _ in newest) <= 0:
-            return None
-        momentum = net / max(c.rq, 1)
-        if momentum < MIN_MOMENTUM or momentum > MAX_MOMENTUM:
-            return None
-        return net
-
-    def decide(self, batch):
-        slot = batch["slot"]
-        max_orders = int(self.caps.get("max_orders_per_batch", 16))
-        max_open = int(self.caps.get("max_open_positions", 5))
+    # -- decisions ---------------------------------------------------
+    def exits(self, slot):
         orders = []
-        busy = {o["mint"] for o in self.pending.values()}
-
-        def emit(order):
-            order["client_id"] = "o%d" % self.next_id
-            self.next_id += 1
-            orders.append(order)
-            self.pending[order["client_id"]] = order
-
-        for mint in sorted(self.positions):
-            if len(orders) >= max_orders or mint in busy:
+        for mint, tokens in list(self.positions.items()):
+            if self.busy(mint, slot):
                 continue
-            tokens, cost = self.positions[mint]
-            c = self.curves.get(mint)
-            if c is None or c.complete or cost <= 0:
-                continue
-            value = tokens * c.price()
-            c.peak_value = max(c.peak_value, value)
-            held = slot - c.entry_slot if c.entry_slot >= 0 else 0
-            if (c.probe or value <= cost * STOP_LOSS
-                    or value >= cost * TAKE_PROFIT
-                    or (c.peak_value >= cost * TRAIL_ARM
-                        and value <= c.peak_value * TRAIL_KEEP)
-                    or held >= MAX_HOLD_SLOTS):
-                emit({"side": "sell", "mint": mint,
-                      "token_amount": str(tokens),
-                      "max_slippage_bps": SELL_SLIPPAGE_BPS})
-                c.cooldown_until = slot + COOLDOWN_SLOTS
-                c.probe = False
-                c.peak_value = 0
-                c.entry_slot = -1
-
-        free = self.free_cash()
-        slots_open = max_open - len(self.committed())
-        candidates = []
-        for mint, c in self.curves.items():
-            if mint in self.positions or mint in busy:
-                continue
-            if c.entries >= MAX_ENTRIES_PER_MINT or slot < c.cooldown_until:
-                continue
-            score = self.signal(c, slot)
-            if score is not None:
-                candidates.append((-score, mint))
-        candidates.sort()
-        for _, mint in candidates:
-            if len(orders) >= max_orders or slots_open <= 0:
-                break
-            c = self.curves[mint]
-            amount = min(STAKE, self.max_buy(c))
-            if amount < MIN_BUY or free < amount + self.tx_fee:
-                continue
-            emit({"side": "buy", "mint": mint,
-                  "quote_lamports": str(amount),
-                  "max_slippage_bps": BUY_SLIPPAGE_BPS})
-            self._note_entry(c, slot, probe=False)
-            free -= amount + self.tx_fee
-            slots_open -= 1
-
-        behind = (len(self.coins_traded) < TARGET_COINS
-                  and self.last_new_coin_slot is not None
-                  and slot - self.last_new_coin_slot >= PACE_SLOTS
-                  and len(orders) < max_orders and slots_open > 0)
-        if behind:
-            best = None
-            for mint in sorted(self.curves):
-                c = self.curves[mint]
-                if (mint in self.positions or mint in busy or c.complete
-                        or mint in self.coins_traded or c.rq < MIN_REAL_QUOTE):
-                    continue
-                recent = [t for t in c.tape if t[0] > slot - WINDOW]
-                if sum(q if b else -q for _, b, q, _ in recent) < 0:
-                    continue
-                key = (c.rq, mint)
-                if best is None or key > best[0]:
-                    best = (key, mint)
-            if best is not None:
-                c = self.curves[best[1]]
-                amount = min(PROBE, self.max_buy(c))
-                if amount >= MIN_BUY and free >= amount + self.tx_fee:
-                    emit({"side": "buy", "mint": best[1],
-                          "quote_lamports": str(amount),
-                          "max_slippage_bps": BUY_SLIPPAGE_BPS})
-                    self._note_entry(c, slot, probe=True)
+            trail = self.trails.get(mint)
+            price = trail.price if trail else 0.0
+            opened = self.entry_slot.setdefault(mint, slot)
+            base = self.entry_mark.get(mint) or price
+            if price > 0 and base > 0:
+                self.peak[mint] = max(self.peak.get(mint, base), price)
+            ratio = price / base if price > 0 and base > 0 else 1.0
+            peak_ratio = self.peak.get(mint, base) / base if base > 0 else 1.0
+            reason = (
+                ratio >= TAKE_PROFIT
+                or ratio <= HARD_STOP
+                or (peak_ratio > 1.12 and ratio <= peak_ratio * (1 - TRAIL_GIVEBACK))
+                or slot - opened >= MAX_SLOTS_HELD
+            )
+            if reason:
+                orders.append({
+                    "side": "sell",
+                    "client_id": self.next_id("exit"),
+                    "mint": mint,
+                    "token_amount": str(tokens),
+                    "max_slippage_bps": 900,
+                })
+                self.in_flight[mint] = slot
         return orders
 
-    def _note_entry(self, c, slot, probe):
-        c.entries += 1
-        c.entry_slot = slot
-        c.peak_value = 0
-        c.probe = probe
-        if c.mint not in self.coins_traded:
-            self.coins_traded.add(c.mint)
-            self.last_new_coin_slot = slot
+    def entries(self, slot, room):
+        if room <= 0:
+            return []
+        # Late in the run, if breadth is short of twenty coins, loosen up.
+        hungry = len(self.round_tripped) < 20 and self.batches > 350
+        climb_bar = 0.05 if hungry else 0.11
+        pressure_bar = 0.2 if hungry else 0.35
+        scored = []
+        for mint, trail in self.trails.items():
+            if mint in self.positions or self.busy(mint, slot):
+                continue
+            if slot < self.rest_until.get(mint, 0):
+                continue
+            if slot - trail.last_slot > 120:      # must be trading right now
+                continue
+            if trail.trades_seen < 6 or trail.real_quote < 2 * LAMPORTS:
+                continue
+            climb = trail.climb()
+            pressure = trail.pressure()
+            crowd = trail.distinct_buyers()
+            if climb < climb_bar or pressure < pressure_bar or crowd < 4:
+                continue
+            if climb > 2.5:                       # already vertical; skip
+                continue
+            score = climb * 2.0 + pressure + min(crowd, 12) * 0.05
+            scored.append((score, mint, trail))
+        scored.sort(key=lambda row: (-row[0], row[1]))
 
+        orders = []
+        budget = self.cash - LAMPORTS // 2        # keep a cash cushion
+        for score, mint, trail in scored[:room]:
+            ticket = int(trail.real_quote * RESERVE_SHARE)
+            ticket = max(MIN_TICKET, min(MAX_TICKET, ticket))
+            if ticket > budget:
+                continue
+            budget -= ticket
+            orders.append({
+                "side": "buy",
+                "client_id": self.next_id("ride"),
+                "mint": mint,
+                "quote_lamports": str(ticket),
+                "max_slippage_bps": 700,
+            })
+            self.in_flight[mint] = slot
+            self.entry_mark[mint] = trail.price
+            self.entry_slot[mint] = slot
+            self.peak[mint] = trail.price
+        return orders
 
-def run_stream(lines, write):
-    bot = None
-    for line in lines:
-        line = line.strip()
-        if not line:
-            continue
-        msg = json.loads(line)
-        kind = msg.get("type")
-        if kind == "hello":
-            bot = Bot(msg)
-        elif kind == "batch" and bot is not None:
-            bot.apply(msg)
-            orders = bot.decide(msg)
-            write(json.dumps({"type": "reply", "seq": msg["seq"],
-                              "orders": orders}, separators=(",", ":")) + "\n")
-        elif kind == "done":
-            break
+    def reply(self, msg):
+        self.batches += 1
+        slot = int(msg.get("slot") or 0)
+        self.absorb(msg)
+        orders = self.exits(slot)
+        selling = {o["mint"] for o in orders}
+        room = 5 - len(self.positions) + len(selling)
+        orders.extend(self.entries(slot, room))
+        return {"type": "reply", "seq": msg.get("seq", 0), "orders": orders[:16]}
 
 
 def main():
-    inputs = []
-    if os.path.isdir("/input"):
-        inputs = [n for n in sorted(os.listdir("/input")) if n.endswith(".in")]
-    if inputs:
-        os.makedirs("/output", exist_ok=True)
-        for name in inputs:
-            with open(os.path.join("/input", name), "r", encoding="utf-8") as fh:
-                lines = fh.readlines()
-            out = []
-            run_stream(lines, out.append)
-            with open(os.path.join("/output", name[:-3] + ".out"), "w",
-                      encoding="utf-8") as fh:
-                fh.writelines(out)
-    else:
-        run_stream(sys.stdin, lambda text: (sys.stdout.write(text),
-                                            sys.stdout.flush()))
+    rider = Rider()
+    out = sys.stdout
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        kind = msg.get("type")
+        if kind == "hello":
+            capital = (msg.get("capital") or {}).get("lamports")
+            if capital:
+                rider.cash = int(capital)
+        elif kind == "batch":
+            out.write(json.dumps(rider.reply(msg)) + "\n")
+            out.flush()
+        elif kind == "done":
+            break
 
 
 if __name__ == "__main__":

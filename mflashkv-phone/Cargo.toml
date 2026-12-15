@@ -1,0 +1,10 @@
+[package]
+name = "mflashkv-phone"
+version = "0.1.0"
+description = "基于 MiniMax 开源 MFlashKV 二改的手机版: KV Cache 冷热分层原型 (LPDDR LRU 热层 + UFS 4KiB 块冷层 + 多线程批量预取), 非官方"
+license = "MIT"
+repository = "https://github.com/lin060818/mflashkv-phone"
+edition = "2021"
+
+[profile.release]
+opt-level = 3

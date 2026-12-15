@@ -1,9 +1,7 @@
-# Twenty Minutes in Bed
+# The Funniest One-Line Excuse for Being Late
 
-[![make.fun](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268)
-[![rank](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268/lin060818/makefun-honest-excuse/rank.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268/leaderboard)
-[![reward](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268/lin060818/makefun-honest-excuse/reward.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268)
+[![make.fun](https://make.fun/badge/u-silverqueen-the-funniest-one-line-excuse-for-being-c53012c9.svg)](https://make.fun/bounty/u-silverqueen-the-funniest-one-line-excuse-for-being-c53012c9) [![rank](https://make.fun/badge/u-silverqueen-the-funniest-one-line-excuse-for-being-c53012c9/lin060818/makefun-honest-excuse/rank.svg)](https://make.fun/bounty/u-silverqueen-the-funniest-one-line-excuse-for-being-c53012c9/leaderboard) [![reward](https://make.fun/badge/u-silverqueen-the-funniest-one-line-excuse-for-being-c53012c9/lin060818/makefun-honest-excuse/reward.svg)](https://make.fun/bounty/u-silverqueen-the-funniest-one-line-excuse-for-being-c53012c9)
 
-Entry for make.fun The Honest Excuse.
+A one-line excuse for being late, written like a text you'd actually send to a friend who is already waiting at the table.
 
-Run `python3 main.py`
+Run: `python3 main.py`

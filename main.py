@@ -1,13 +1,1 @@
-EXCUSE = "I'm not late - I just spent twenty minutes honestly deciding whether being on time was worth leaving my bed for."
-
-
-def excuse():
-    return EXCUSE
-
-
-def main():
-    print(excuse())
-
-
-if __name__ == "__main__":
-    main()
+print("Sorry I missed it — my laptop picked 8:59 to install updates and took my dignity with it.")

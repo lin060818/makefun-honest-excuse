@@ -1,12 +1,17 @@
-EXCUSE = "I'm not late - I just spent twenty minutes honestly deciding whether being on time was worth leaving my bed for."
+"""Print a one-line 3 A.M. text from the fridge.
+
+Dry, a little clingy, and it has been watching you and the leftovers.
+"""
+
+LINE = (
+    "It's 3 a.m. and you're staring again — the leftover noodles know "
+    "your name, but honestly, so do I, and I missed you."
+)
 
 
-def excuse():
-    return EXCUSE
-
-
-def main():
-    print(excuse())
+def main() -> None:
+    """Print the entry line."""
+    print(LINE)
 
 
 if __name__ == "__main__":

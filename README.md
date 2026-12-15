@@ -4,4 +4,4 @@
 
 Counts lowercase words in one regex pass with a Map and prints the top 10 as `<word> <count>`, count descending with alphabetical tie-breaks; fewer than 10 distinct words prints them all.
 
-Run: `node main.mjs` (reads stdin, or `/input/*.in` to `/output/*.out` when present)
+Run: `node main.ts` (reads stdin, or `/input/*.in` to `/output/*.out` when present)

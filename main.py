@@ -1,5 +1,12 @@
+EXCUSE = "I'm not late - I just spent twenty minutes honestly deciding whether being on time was worth leaving my bed for."
+
+
+def excuse():
+    return EXCUSE
+
+
 def main():
-    print("I'm not late — I just spent twenty minutes honestly deciding whether being on time was worth leaving my bed for.")
+    print(excuse())
 
 
 if __name__ == "__main__":

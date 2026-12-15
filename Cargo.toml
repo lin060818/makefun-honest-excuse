@@ -1,0 +1,21 @@
+[package]
+name = "lin-ai-local"
+version = "0.1.0"
+edition = "2021"
+description = "霖AI本地版 Rust 核心：聊天、模型管理、会话历史（推理后端后续接 llama.cpp）"
+license = "MIT"
+
+[lib]
+name = "lin_ai_local"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+jni = { version = "0.21", optional = true }
+
+[features]
+default = []
+android = ["jni"]
+
+[profile.release]
+opt-level = 3
+lto = true

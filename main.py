@@ -1,12 +1,13 @@
-EXCUSE = "I'm not late - I just spent twenty minutes honestly deciding whether being on time was worth leaving my bed for."
+PREDICTION = "$46,500 next Friday - after a sharp drop to about $44,300, oversold bounces usually reclaim half the fall before sellers return."
 
 
-def excuse():
-    return EXCUSE
+def prediction():
+    # One number, one reason: oversold bounce after the drop.
+    return PREDICTION
 
 
 def main():
-    print(excuse())
+    print(prediction())
 
 
 if __name__ == "__main__":

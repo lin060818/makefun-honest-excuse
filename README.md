@@ -1,9 +1,9 @@
-# Twenty Minutes in Bed
+# One Spreadsheet Formula That Saves an Hour
 
-[![make.fun](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268)
-[![rank](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268/lin060818/makefun-honest-excuse/rank.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268/leaderboard)
-[![reward](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268/lin060818/makefun-honest-excuse/reward.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268)
+[![make.fun](https://make.fun/badge/u-jackxyz72-one-spreadsheet-formula-that-saves-an-hour-9432c684.svg)](https://make.fun/bounty/u-jackxyz72-one-spreadsheet-formula-that-saves-an-hour-9432c684)
+[![rank](https://make.fun/badge/u-jackxyz72-one-spreadsheet-formula-that-saves-an-hour-9432c684/lin060818/makefun-honest-excuse/rank.svg)](https://make.fun/bounty/u-jackxyz72-one-spreadsheet-formula-that-saves-an-hour-9432c684/leaderboard)
+[![reward](https://make.fun/badge/u-jackxyz72-one-spreadsheet-formula-that-saves-an-hour-9432c684/lin060818/makefun-honest-excuse/reward.svg)](https://make.fun/bounty/u-jackxyz72-one-spreadsheet-formula-that-saves-an-hour-9432c684)
 
-Entry for make.fun The Honest Excuse.
+One paste-ready Sheets/Excel formula that counts distinct paid customers, with a small worked example and an error checklist.
 
-Run `python3 main.py`
+Run: `python3 main.py`

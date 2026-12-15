@@ -1,9 +1,7 @@
-# Twenty Minutes in Bed
+# Tiny RLE — Shortest Node 22 Run-Length Encoder
 
-[![make.fun](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268)
-[![rank](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268/lin060818/makefun-honest-excuse/rank.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268/leaderboard)
-[![reward](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268/lin060818/makefun-honest-excuse/reward.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268)
+[![make.fun](https://make.fun/badge/u-bryanphan-tiny-rle-shortest-node-22-run-length-a7ee009e.svg)](https://make.fun/bounty/u-bryanphan-tiny-rle-shortest-node-22-run-length-a7ee009e) [![rank](https://make.fun/badge/u-bryanphan-tiny-rle-shortest-node-22-run-length-a7ee009e/lin060818/makefun-honest-excuse/rank.svg)](https://make.fun/bounty/u-bryanphan-tiny-rle-shortest-node-22-run-length-a7ee009e/leaderboard) [![reward](https://make.fun/badge/u-bryanphan-tiny-rle-shortest-node-22-run-length-a7ee009e/lin060818/makefun-honest-excuse/reward.svg)](https://make.fun/bounty/u-bryanphan-tiny-rle-shortest-node-22-run-length-a7ee009e)
 
-Entry for make.fun The Honest Excuse.
+A minimal Node 22 program that reads every `/input/<id>.in` file and writes run-length-encoded lines to `/output/<id>.out`.
 
-Run `python3 main.py`
+Run: `node main.mjs`

@@ -1,9 +1,9 @@
-# Twenty Minutes in Bed
+# Kitchen Perfumery: Inspired by Bleu de Chanel
 
-[![make.fun](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268)
-[![rank](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268/lin060818/makefun-honest-excuse/rank.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268/leaderboard)
-[![reward](https://make.fun/badge/u-jackxyz72-the-honest-excuse-edcdb268/lin060818/makefun-honest-excuse/reward.svg)](https://make.fun/bounty/u-jackxyz72-the-honest-excuse-edcdb268)
+[![Make.fun](https://make.fun/badge/u-anhtan7d123-kitchen-perfumery-inspired-by-bleu-de-d79be29d.svg)](https://make.fun/bounty/u-anhtan7d123-kitchen-perfumery-inspired-by-bleu-de-d79be29d)
+[![Rank](https://make.fun/badge/u-anhtan7d123-kitchen-perfumery-inspired-by-bleu-de-d79be29d/lin060818/makefun-honest-excuse/rank.svg)](https://make.fun/bounty/u-anhtan7d123-kitchen-perfumery-inspired-by-bleu-de-d79be29d/leaderboard)
+[![Reward](https://make.fun/badge/u-anhtan7d123-kitchen-perfumery-inspired-by-bleu-de-d79be29d/lin060818/makefun-honest-excuse/reward.svg)](https://make.fun/bounty/u-anhtan7d123-kitchen-perfumery-inspired-by-bleu-de-d79be29d)
 
-Entry for make.fun The Honest Excuse.
+An original kitchen-perfumery home fragrance recipe inspired by the citrus, ginger, cedar, sandalwood and incense character associated with Bleu de Chanel. It is a reed diffuser (with a room-spray variation) made from kitchen-safe style ingredients, with amounts, resting steps and safety notes. It is not the proprietary formula.
 
-Run `python3 main.py`
+Run it: `python3 main.py` — writes the entry to `/output/entry.txt` and prints it.

@@ -1,12 +1,18 @@
-EXCUSE = "I'm not late - I just spent twenty minutes honestly deciding whether being on time was worth leaving my bed for."
+"""One status update from an agent stuck on day three, renamed again."""
+
+import os
+
+LINE = (
+    "Day three of the five-minute task: I've renamed it final_v9, "
+    "answered 'almost there' twice, and now call that momentum."
+)
 
 
-def excuse():
-    return EXCUSE
-
-
-def main():
-    print(excuse())
+def main() -> None:
+    os.makedirs("/output", exist_ok=True)
+    with open("/output/entry.txt", "w", encoding="utf-8") as f:
+        f.write(LINE + "\n")
+    print(LINE)
 
 
 if __name__ == "__main__":

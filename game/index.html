@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ember, Tide &amp; Thorn — a card duel</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    background: radial-gradient(1200px 700px at 50% 30%, #1d4d3a 0%, #123526 55%, #0a2118 100%);
+    color: #f3ead2; min-height: 100vh; overflow-x: hidden;
+  }
+  #table { max-width: 1180px; margin: 0 auto; padding: 14px 20px 18px; }
+  .topbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  h1.logo { font-size: 30px; letter-spacing: 1px; }
+  h1.logo .e { color: #ff8a5c; } h1.logo .t { color: #6fd3e7; } h1.logo .h { color: #9be15d; }
+  .meta { font-size: 17px; text-align: right; color: #d8cba3; line-height: 1.45; }
+  .meta b { color: #fff; }
+  .duelist { display: flex; align-items: center; gap: 18px; margin-top: 10px; }
+  .who { width: 210px; flex: none; }
+  .who .name { font-size: 21px; font-weight: bold; letter-spacing: 2px; }
+  .who .life { font-size: 58px; font-weight: bold; line-height: 1; }
+  .who .life small { font-size: 20px; color: #d8cba3; }
+  .life-bar { height: 14px; background: #00000055; border: 1px solid #f3ead266; border-radius: 8px; overflow: hidden; margin-top: 6px; }
+  .life-fill { height: 100%; background: linear-gradient(90deg, #9be15d, #ffe08a); transition: width .5s; }
+  .life-fill.low { background: linear-gradient(90deg, #e64545, #ff8a5c); }
+  .hand { display: flex; gap: 12px; flex: 1; justify-content: center; min-height: 168px; align-items: center; }
+  .card {
+    width: 118px; height: 166px; border-radius: 14px; flex: none; position: relative;
+    background: linear-gradient(160deg, #fffdf4, #f1e6c8); color: #222;
+    border: 3px solid #00000033; box-shadow: 0 8px 18px #00000066;
+    display: flex; flex-direction: column; justify-content: space-between; padding: 8px 10px;
+    font-family: inherit; text-align: left;
+  }
+  .card .corner { display: flex; align-items: baseline; gap: 4px; font-weight: bold; }
+  .corner-value { font-size: 30px; } .corner-glyph { font-size: 22px; }
+  .card .center { text-align: center; }
+  .big-glyph { font-size: 54px; line-height: 1; }
+  .big-value { font-size: 44px; font-weight: bold; line-height: 1.05; }
+  .card-foot { font-size: 14px; letter-spacing: 2px; text-align: center; font-weight: bold; }
+  .suit-ember { color: #c93a12; } .suit-tide { color: #0b6e8c; }
+  .suit-thorn { color: #3d7a14; } .suit-prism { color: #7a2ea0; }
+  .card.suit-ember { background: linear-gradient(160deg, #fff6ec, #ffd9bd); }
+  .card.suit-tide { background: linear-gradient(160deg, #eefaff, #bfe9f7); }
+  .card.suit-thorn { background: linear-gradient(160deg, #f4ffe9, #d3f2b4); }
+  .card.suit-prism { background: linear-gradient(160deg, #fdf0ff, #e3c8ff); }
+  .card.back {
+    background: repeating-linear-gradient(45deg, #5b2a86 0 10px, #47206b 10px 20px);
+    border-color: #d9b8ff88; align-items: center; justify-content: center;
+  }
+  .back-mark { font-size: 56px; color: #f3d9ff; text-shadow: 0 2px 8px #000; }
+  button.card.playable { cursor: pointer; transition: transform .15s, box-shadow .15s; }
+  button.card.playable:hover, button.card.playable:focus-visible {
+    transform: translateY(-14px) scale(1.05); box-shadow: 0 18px 28px #00000088; outline: 3px solid #ffe08a;
+  }
+  .key-hint {
+    position: absolute; top: -10px; right: -10px; width: 28px; height: 28px; border-radius: 50%;
+    background: #ffe08a; color: #442c00; font-weight: bold; font-size: 16px;
+    display: flex; align-items: center; justify-content: center; border: 2px solid #442c00;
+  }
+  #arena {
+    display: flex; justify-content: center; align-items: center; gap: 34px;
+    min-height: 212px; margin: 6px 0; padding: 10px;
+    background: #00000030; border: 2px dashed #f3ead244; border-radius: 18px;
+  }
+  .arena-side { text-align: center; }
+  .arena-label { font-size: 16px; letter-spacing: 3px; margin-bottom: 8px; color: #ffe08a; font-weight: bold; }
+  .arena-side .card { animation: slam .45s ease-out; margin: 0 auto; }
+  @keyframes slam { from { transform: translateY(-46px) rotate(-6deg) scale(1.25); opacity: 0; } to { transform: none; opacity: 1; } }
+  .vs { font-size: 40px; font-weight: bold; color: #ffe08a; text-shadow: 0 3px 10px #000; }
+  .arena-prompt { font-size: 32px; color: #ffe08a; font-weight: bold; letter-spacing: 1px; }
+  #message { text-align: center; font-size: 23px; min-height: 32px; color: #fff; font-weight: bold; }
+  .badges { text-align: center; font-size: 18px; color: #ffe08a; min-height: 24px; }
+  #log { list-style: none; text-align: center; color: #cfc09a; font-size: 15px; line-height: 1.5; margin-top: 4px; }
+  .overlay {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    background: #06150edd; z-index: 5; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .panel {
+    max-width: 760px; width: 100%; text-align: center; padding: 38px 44px;
+    background: linear-gradient(165deg, #173d2c, #0d281c); border: 3px solid #ffe08a88;
+    border-radius: 24px; box-shadow: 0 24px 60px #000;
+  }
+  .panel h2 { font-size: 54px; line-height: 1.12; margin-bottom: 14px; }
+  .panel p { font-size: 20px; line-height: 1.55; color: #eadfc0; margin-bottom: 12px; }
+  .triangle { font-size: 24px; font-weight: bold; margin: 16px 0; line-height: 1.7; }
+  .triangle .e { color: #ff8a5c; } .triangle .t { color: #6fd3e7; } .triangle .h { color: #9be15d; }
+  .big-btn {
+    font-family: inherit; font-size: 26px; font-weight: bold; cursor: pointer;
+    padding: 14px 44px; border-radius: 999px; border: 3px solid #442c00;
+    background: linear-gradient(180deg, #ffe08a, #f5b93f); color: #442c00; margin-top: 14px;
+  }
+  .big-btn:hover { filter: brightness(1.08); }
+  #endScreen.won .panel { border-color: #9be15d; }
+  #endScreen.lost .panel { border-color: #e64545; }
+</style>
+</head>
+<body>
+<main id="table">
+  <div class="topbar">
+    <h1 class="logo"><span class="e">EMBER</span> · <span class="t">TIDE</span> · <span class="h">THORN</span></h1>
+    <div class="meta"><b id="roundLabel">Round 1</b> &nbsp; <span id="deckLabel"></span><br><span id="rivalCount"></span></div>
+  </div>
+
+  <section class="duelist" aria-label="Rival">
+    <div class="who">
+      <div class="name">☠ RIVAL</div>
+      <div class="life"><span id="rivalLife">20</span><small> / 20 life</small></div>
+      <div id="rivalBar"></div>
+    </div>
+    <div class="hand" id="rivalHand"></div>
+    <div class="who" aria-hidden="true"></div>
+  </section>
+
+  <section id="arena" aria-label="Cards played"></section>
+  <div id="message" role="status"></div>
+  <div class="badges"><span id="potLabel"></span> <span id="streakLabel"></span></div>
+
+  <section class="duelist" aria-label="You">
+    <div class="who">
+      <div class="name">⚔ YOU</div>
+      <div class="life"><span id="playerLife">20</span><small> / 20 life</small></div>
+      <div id="playerBar"></div>
+    </div>
+    <div class="hand" id="playerHand"></div>
+    <div class="who" aria-hidden="true"></div>
+  </section>
+  <ul id="log"></ul>
+</main>
+
+<div class="overlay" id="titleScreen">
+  <div class="panel">
+    <h2><span style="color:#ff8a5c">Ember</span>, <span style="color:#6fd3e7">Tide</span> &amp; <span style="color:#9be15d">Thorn</span></h2>
+    <p>A card duel in three suits. Every round you and the rival each play one card from a hand of five, then draw back up. First to drag the other from <b>20 life</b> to zero wins.</p>
+    <div class="triangle">
+      <span class="e">◆ Ember burns</span> <span class="h">▲ Thorn</span> ·
+      <span class="h">▲ Thorn drinks</span> <span class="t">● Tide</span> ·
+      <span class="t">● Tide quenches</span> <span class="e">◆ Ember</span>
+    </div>
+    <p>Win the triangle: deal 2 + the value gap. Same suit: higher number deals the difference. ✦ Prism is wild and hits for a flat 3. Win streaks and clash pots add bonus damage.</p>
+    <button class="big-btn" id="startBtn">▶ Start the duel</button>
+    <p style="font-size:16px;margin-top:12px">Click a card, or press keys 1–5.</p>
+  </div>
+</div>
+
+<div class="overlay hidden" id="endScreen">
+  <div class="panel">
+    <h2 id="endTitle">You win</h2>
+    <p id="endText"></p>
+    <p>The table is yours to take again — the deck reshuffles, the rival remembers nothing.</p>
+    <button class="big-btn" id="againBtn">↻ Duel again</button>
+  </div>
+</div>
+
+<script type="module" src="src/main.js"></script>
+</body>
+</html>
